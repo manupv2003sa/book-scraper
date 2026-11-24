@@ -8,3 +8,4 @@
 !/logs/.gitkeep
 /scrape-progress.json
 public/scrape-progress.json      
+/uploads

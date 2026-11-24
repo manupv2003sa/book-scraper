@@ -8,7 +8,7 @@ use App\Parsers\BookParser;
 use App\Support\UrlResolver;
 use App\Repositories\CategoryRepository;
 use App\Repositories\BookRepository;
-
+use App\Parsers\ImageDownloader;
 use App\Models\Book;
 use Closure;
 
@@ -20,6 +20,7 @@ class Scraper
     private UrlResolver $urlResolver;
     private CategoryRepository $categoryRepository;
     private BookRepository $bookRepository;
+    private ImageDownloader $imageDownloader;
 
     private int $totalProcessed = 0;
     private int $successful = 0;
@@ -52,8 +53,10 @@ class Scraper
         $this->categoryRepository = $categoryRepository;
         $this->bookRepository = $bookRepository;
         $this->stopFile = dirname(__DIR__, 2) . '/storage/stop-request.txt';
-
-    }
+        $this->imageDownloader = new ImageDownloader(
+            __DIR__ . '/../../public/uploads/book-covers'
+        ); 
+   }
 
     private function isStopRequested(): bool
     {
@@ -200,6 +203,10 @@ class Scraper
                             $currentUrl
                         )
                         : null;
+
+                        $imagePath = $imageUrl !== null
+                                ? $this->imageDownloader->download($imageUrl)
+                                : null;
 
                     // Normalize monetary values
                     $price = $book->price !== null
