@@ -1,0 +1,15 @@
+{
+    "status": "completed",
+    "runId": "1795437745844-wf16li4u7q",
+    "totalBooksExpected": null,
+    "totalProcessed": 110,
+    "successful": 110,
+    "failed": 0,
+    "pagesProcessed": 6,
+    "inserted": 110,
+    "updated": 0,
+    "unchanged": 0,
+    "saveFailed": 0,
+    "errors": [],
+    "scrapeError": null
+}

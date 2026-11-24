@@ -65,4 +65,31 @@ class CategoryRepository
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
+
+    public function findById(int $id): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT * FROM categories WHERE id = :id"
+        );
+
+        $stmt->execute([
+            'id' => $id
+        ]);
+
+        $category = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $category ?: null;
+    }
+
+    public function updateUrl(int $id, string $url): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE categories SET url = :url WHERE id = :id"
+        );
+
+        $stmt->execute([
+            'url' => $url,
+            'id' => $id
+        ]);
+    }
 }

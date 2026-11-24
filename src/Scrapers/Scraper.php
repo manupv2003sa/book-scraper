@@ -60,11 +60,17 @@ class Scraper
         return file_exists($this->stopFile);
     }
 
-    public function scrape(?int $maxPages = 1): void
+    public function scrape(?int $maxPages = 1,  ?string $startUrl = null): void
     {
         if ($maxPages !== null && $maxPages < 1) {
             throw new \InvalidArgumentException(
                 'Maximum pages must be at least 1.'
+            );
+        }
+
+        if ($startUrl !== null && trim($startUrl) === '') {
+            throw new \InvalidArgumentException(
+                'Starting URL cannot be empty.'
             );
         }
 
@@ -81,7 +87,7 @@ class Scraper
         $this->unchanged = 0;
         $this->saveFailed = 0;
         $this->scrapeError = null;
-        $currentUrl = 'https://books.toscrape.com/';
+        $currentUrl =$startUrl ?? 'https://books.toscrape.com/';
 
         $this->logger->info('Scraping started', [
             'maxPages' => $maxPages
@@ -113,6 +119,8 @@ class Scraper
             // 3. Parse catalogue books
             $books = $this->bookParser->parseListing($html);
 
+            
+
             // 4. Extract and resolve the next page URL
             $nextPageUrl = $this->bookParser->getNextPageUrl($html);
 
@@ -129,6 +137,7 @@ class Scraper
 
         } catch (\Throwable $e) {
 
+    
             $this->scrapeError = $e->getMessage();
             $this->logger->error('Failed to process catalogue page', [
                 'url' => $currentUrl,
@@ -346,5 +355,26 @@ class Scraper
     private function delayBetweenRequests(): void
     {
         usleep(500000); // 500 milliseconds
+    }
+
+    public function scrapeCategories(): array
+    {
+        $baseUrl = 'https://books.toscrape.com/';
+
+        if ($this->isStopRequested()) {
+            $this->stopped = true;
+            return [];
+        }
+
+        $response = $this->httpClient->get($baseUrl);
+
+        if ($this->isStopRequested()) {
+            $this->stopped = true;
+            return [];
+        }
+
+        $html = $response->getBody();
+
+        return $this->bookParser->parseCategories($html);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Parsers;
 
 use App\Models\BookSummary;
 use App\Models\BookDetails;
+use Dom\Document;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
@@ -277,7 +278,6 @@ class BookParser
         return $bookDetails;
     }
 
-
     public function getNextPageUrl(string $html): ?string
     {
         $dom = new DOMDocument();
@@ -303,5 +303,106 @@ class BookParser
         }
 
         return $next;
+    }
+
+    public function categoryListing(string $html): array
+    {
+        if (trim($html) === '') {
+            throw new \RuntimeException("Homepage HTML is empty.");
+        }
+
+        $dom = new DOMDocument();
+
+        libxml_use_internal_errors(true);
+
+        $loaded = $dom->loadHTML($html);
+
+        libxml_clear_errors();
+
+        if (!$loaded) {
+            throw new \RuntimeException("Failed to parse homepage HTML.");
+        }
+
+        $xpath = new DOMXPath($dom);
+
+        $categoryNodes = $xpath->query(
+            "//div[contains(@class, 'side_categories')]//ul//li/ul/li/a"
+        );
+
+        if ($categoryNodes === false || $categoryNodes->length === 0) {
+            throw new \RuntimeException("No categories found in homepage HTML.");
+        }
+
+        $categories = [];
+
+        foreach ($categoryNodes as $categoryNode) {
+
+            $name = '';
+            $categoryUrl = null;
+
+            if ($categoryNode instanceof \DOMElement) {
+
+                $name = trim($categoryNode->textContent);
+
+                $categoryUrl = trim(
+                    $categoryNode->getAttribute('href')
+                );
+            }
+
+            if ($name === '' || $categoryUrl === '') {
+                continue;
+            }
+            $categories[$name] = $categoryUrl;
+        }
+        return $categories;
+    }
+
+
+    public function parseCategories(string $html): array
+    {
+        if (trim($html) === '') {
+            throw new \RuntimeException("Category HTML is empty.");
+        }
+
+        $dom = new DOMDocument();
+
+        libxml_use_internal_errors(true);
+
+        $loaded = $dom->loadHTML($html);
+
+        libxml_clear_errors();
+
+        if (!$loaded) {
+            throw new \RuntimeException("Failed to parse category HTML.");
+        }
+
+        $xpath = new DOMXPath($dom);
+
+        $categoryNodes = $xpath->query(
+            "//ul[contains(@class, 'nav-list')]//ul/li/a"
+        );
+
+        $categories = [];
+
+        foreach ($categoryNodes as $node) {
+
+            if (!$node instanceof \DOMElement) {
+                continue;
+            }
+
+            $name = trim($node->textContent);
+            $url = trim($node->getAttribute('href'));
+
+            if ($name === '' || $url === '') {
+                continue;
+            }
+
+            $categories[] = [
+                'name' => $name,
+                'url' => $url
+            ];
+        }
+
+        return $categories;
     }
 }
