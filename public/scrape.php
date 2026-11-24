@@ -1,8 +1,5 @@
 
 <?php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
 
 use App\Repositories\BookRepository;
 use App\Database\DatabaseConnection;
@@ -12,6 +9,7 @@ use App\Support\UrlResolver;
 use App\Parsers\BookParser;
 use App\Repositories\CategoryRepository;
 use App\Scrapers\Scraper;
+use App\Scrapers\CategoryBookCounter;
 
 require_once __DIR__ . '/../bootstrap.php';
 
@@ -38,6 +36,8 @@ $bookParser = new BookParser();
 $categoryRepository = new CategoryRepository($pdo);
 $bookrepository = new BookRepository($pdo);
 
+$categoryBookCount = new CategoryBookCounter($httpClient, $bookParser,$urlResolver);
+
 $scraper = new Scraper(
     $logger,
     $httpClient,
@@ -50,11 +50,7 @@ $scraper = new Scraper(
 $progressFile = __DIR__ . '/scrape-progress.json';
 $stopFile = dirname(__DIR__) . '/storage/stop-request.txt';
 
-
-// ==========================================
 // GET: Return current scraping progress
-// ==========================================
-
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
     header('Content-Type: application/json');
@@ -75,121 +71,83 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             'errors' => [],
             'scrapeError' => null,
         ]);
-
         exit;
     }
 
     $content = file_get_contents($progressFile);
 
     if ($content === false) {
-
         http_response_code(500);
-
         echo json_encode([
             'status' => 'error',
             'message' => 'Unable to read scraping progress file'
         ]);
-
         exit;
     }
-
     echo $content;
     exit;
 }
 
 
-// ==========================================
 // Validate HTTP method
-// ==========================================
-
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
     header('Content-Type: application/json');
-
     http_response_code(405);
-
     echo json_encode([
         'success' => false,
         'message' => 'Method Not Allowed'
     ]);
-
     exit;
 }
 
 
-// ==========================================
 // Determine scraping mode
-// ==========================================
-
 $mode = $_POST['mode'] ?? 'pages';
 
 if ($mode === 'pages') {
-
     $scrapeAll = isset($_POST['scrape_all'])
         && $_POST['scrape_all'] === '1';
 
     if ($scrapeAll) {
-
         $pages = null;
-
     } else {
-
-        $pages = filter_input(
-            INPUT_POST,
-            'pages',
-            FILTER_VALIDATE_INT
-        );
+        $pages = filter_input( INPUT_POST, 'pages', FILTER_VALIDATE_INT );
 
         if ($pages === false || $pages === null || $pages < 1) {
-
             http_response_code(400);
-
             echo json_encode([
                 'success' => false,
                 'message' => 'Invalid page count'
             ]);
-
             exit;
         }
     }
 
 } elseif ($mode === 'category') {
 
-    $categoryId = filter_input(
-        INPUT_POST,
-        'category',
-        FILTER_VALIDATE_INT
-    );
+    $categoryId = filter_input( INPUT_POST, 'category', FILTER_VALIDATE_INT);
+
 
     if ($categoryId === false || $categoryId === null || $categoryId < 1) {
-
         http_response_code(400);
-
         echo json_encode([
             'success' => false,
             'message' => 'Please select a valid category'
         ]);
-
         exit;
     }
 
 } else {
-
     http_response_code(400);
-
     echo json_encode([
         'success' => false,
         'message' => 'Invalid scraping mode'
     ]);
-
     exit;
 }
 
-
-// ==========================================
 // Initialize current scraping run
-// ==========================================
-
 $runId = preg_replace(
     '/[^A-Za-z0-9_-]/',
     '',
@@ -197,23 +155,21 @@ $runId = preg_replace(
 );
 
 if ($runId === '') {
-
     http_response_code(400);
-
     echo json_encode([
         'success' => false,
         'message' => 'Missing or invalid run ID'
     ]);
-
     exit;
 }
 
-
 // Determine expected books
-
 if ($mode === 'category') {
-
-    $totalBooksExpected = null;
+    $category = $categoryRepository->findById($categoryId);
+    $categoryUrl = $category['url'] ?? null;
+    $totalBooksExpected = !empty($categoryUrl)
+        ? $categoryBookCount->countBooks($categoryUrl)
+        : 0;
 
 } else {
 
@@ -229,9 +185,7 @@ if (file_exists($stopFile)) {
     unlink($stopFile);
 }
 
-
 // Initialize progress immediately
-
 file_put_contents(
     $progressFile,
     json_encode([
@@ -252,11 +206,7 @@ file_put_contents(
     LOCK_EX
 );
 
-
-// ==========================================
 // Progress callback
-// ==========================================
-
 $scraper->setProgressCallback(
     function (array $stats) use (
         $progressFile,
@@ -282,92 +232,53 @@ $scraper->setProgressCallback(
 
 
 // Execute scraping
-
 try {
-
-    // --------------------------------------
     // Category mode: Fetch category URLs
-    // --------------------------------------
-
     if ($mode === 'category') {
+        // Fetch categories from website
+        $categories = $scraper->scrapeCategories();
 
-// Fetch categories from website
-$categories = $scraper->scrapeCategories();
+        // Check whether scraping was stopped
+        if (!$scraper->getStats()['stopped']) {
+            foreach ($categories as $item) {
 
-// Check whether scraping was stopped
-if (!$scraper->getStats()['stopped']) {
+                $id = $categoryRepository->findOrCreate( $item['name']);
 
-    // Save categories and their URLs
-    foreach ($categories as $item) {
+                $url = $urlResolver->resolve( $item['url'], $baseUrl);
 
-        $id = $categoryRepository->findOrCreate(
-            $item['name']
-        );
-
-        $url = $urlResolver->resolve(
-            $item['url'],
-            $baseUrl
-        );
-
-        $categoryRepository->updateUrl(
-            $id,
-            $url
-        );
-    }
-}
+                $categoryRepository->updateUrl( $id,$url);
+            }
+        }
 
         // Find selected category
-        $category = $categoryRepository->findById(
-            $categoryId
-        );
+        $category = $categoryRepository->findById($categoryId);
 
         if (!$category) {
-
-            throw new RuntimeException(
-                'Selected category was not found'
-            );
+            throw new RuntimeException('Selected category was not found');
         }
 
         $categoryUrl = $category['url'];
 
         if (empty($categoryUrl)) {
-
-            throw new RuntimeException(
-                'Category URL is not available'
-            );
+            throw new RuntimeException('Category URL is not available');
         }
     }
 
-
-    // --------------------------------------
     // Start scraping
-    // --------------------------------------
+    if (!$scraper->getStats()['stopped']) {
 
-if (!$scraper->getStats()['stopped']) {
-
-    if ($mode === 'pages') {
-
-        $scraper->scrape($pages);
-
-    } elseif ($mode === 'category') {
-
-        $scraper->scrape(null, $categoryUrl);
+        if ($mode === 'pages') {
+            $scraper->scrape($pages);
+        } elseif ($mode === 'category') {
+            $scraper->scrape(null, $categoryUrl);
+        }
     }
-}
 
-    // --------------------------------------
     // Get final scraping statistics
-    // --------------------------------------
-
     $stats = $scraper->getStats();
 
-
-    // --------------------------------------
     // Prepare final report
-    // --------------------------------------
-
     $report = [
-
         'status' => $stats['scrapeError'] !== null
             ? 'error'
             : ($stats['stopped'] ? 'stopped' : 'completed'),
@@ -390,11 +301,7 @@ if (!$scraper->getStats()['stopped']) {
         'scrapeError' => $stats['scrapeError'],
     ];
 
-
-    // --------------------------------------
     // Save final progress
-    // --------------------------------------
-
     file_put_contents(
         $progressFile,
         json_encode($report, JSON_PRETTY_PRINT),
@@ -407,46 +314,25 @@ if (!$scraper->getStats()['stopped']) {
         unlink($stopFile);
     }
 
-
-    // --------------------------------------
     // Return final response
-    // --------------------------------------
-
     echo json_encode([
-
         'success' => $report['status'] !== 'error',
-
         'status' => $report['status'],
-
         'message' => match ($report['status']) {
-
             'error' => 'Scraping failed while processing a catalogue page',
-
             'stopped' => 'Scraping stopped successfully',
-
             default => 'Scraping completed'
         }
-
     ]);
-
     exit;
-
 
 } catch (Throwable $e) {
 
-    $logger->error(
-        'Scraping execution failed: ' . $e->getMessage()
-    );
-
+    $logger->error('Scraping execution failed: ' . $e->getMessage());
     http_response_code(500);
 
-
-    // --------------------------------------
     // Prepare error report
-    // --------------------------------------
-
     $errorReport = [
-
         'status' => 'error',
 
         'runId' => $runId,
@@ -466,33 +352,24 @@ if (!$scraper->getStats()['stopped']) {
         'errors' => [],
 
         'scrapeError' => $e->getMessage()
-
     ];
 
-
     // Save error progress
-
     file_put_contents(
         $progressFile,
         json_encode($errorReport, JSON_PRETTY_PRINT),
         LOCK_EX
     );
 
-
     // Remove stop request file
     if (file_exists($stopFile)) {
         unlink($stopFile);
     }
 
-
     echo json_encode([
-
         'success' => false,
-
         'status' => 'error',
-
         'message' => $e->getMessage()
-
     ]);
 
     exit;

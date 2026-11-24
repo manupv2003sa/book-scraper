@@ -3,6 +3,12 @@
 use App\Database\DatabaseConnection;
 use App\Repositories\BookRepository;
 use App\Repositories\CategoryRepository;
+use App\Scrapers\CategoryBookCounter;
+
+use App\Parsers\BookParser;
+use App\Http\HttpClient;
+use App\Support\UrlResolver;
+use App\Logging\Logger;
 
 require_once __DIR__ . '/../bootstrap.php';
 
@@ -18,6 +24,15 @@ $database = new DatabaseConnection(
 $pdo = $database->getConnection();
 
 
+$logger = new Logger(__DIR__ . '/../logs/scraper.log');
+$baseUrl = 'https://books.toscrape.com/';
+
+$httpClient = new HttpClient($logger);
+$urlResolver = new UrlResolver($baseUrl);
+$bookParser = new BookParser();
+
+$categoryBookCount = new CategoryBookCounter($httpClient, $bookParser, $urlResolver);
+
 
 $categoryRepository = new CategoryRepository($pdo);
 $categories = $categoryRepository->findAll();
@@ -31,6 +46,37 @@ $totalBooks = count($books);
 
 // Page title
 $pageTitle = 'Dashboard';
+
+// Handle expected books AJAX request
+if (
+    isset($_GET['action']) &&
+    $_GET['action'] === 'expected_books'
+) {
+    header('Content-Type: application/json');
+
+    try {
+        $categoryId = (int) ($_GET['category_id'] ?? 0);
+        $category = $categoryRepository->findById($categoryId);
+        $categoryUrl = $category['url'] ?? null;
+
+        // Count books from website
+        $totalBooksExpected = !empty($categoryUrl)
+            ? $categoryBookCount->countBooks($categoryUrl)
+            : 0;
+
+        echo json_encode([
+            'success' => true,
+            'expectedBooks' => $totalBooksExpected
+        ]);
+    } catch (\Throwable $e) {
+        http_response_code(500);
+        echo json_encode([
+            'success' => false,
+            'message' => $e->getMessage()
+        ]);
+    }
+    exit;
+}
 
 ob_start();
 
@@ -84,105 +130,108 @@ ob_start();
 
                         <h4 class="mb-4">Start Scraping</h4>
 
-                    <form id="scrapeForm">
+                        <form id="scrapeForm">
 
-                        <div class="row g-3">
+                            <div class="row g-3">
 
-                            <!-- Page-Based Scraping -->
-                            <div class="col-md-6">
-                                <div class="border rounded p-3 h-100" id="pageMode"
-                                    role="button">
+                                <!-- Page-Based Scraping -->
+                                <div class="col-md-6">
+                                    <div class="border rounded p-3 h-100" id="pageMode"
+                                        role="button">
 
-                                    <h5>Page-Based Scraping</h5>
-                                    <p class="text-muted">Scrape books from main catalogue.</p>
+                                        <h5>Page-Based Scraping</h5>
+                                        <p class="text-muted">Scrape books from main catalogue.</p>
 
-                                    <div class="mb-3">
-                                        <label for="pages" class="form-label">Number of pages</label>
-                                        <input type="number" class="form-control"
-                                            id="pages" name="pages" min="1" value="5" required>
+                                        <div class="mb-3">
+                                            <label for="pages" class="form-label">Number of pages</label>
+                                            <input type="number" class="form-control"
+                                                id="pages" name="pages" min="1" value="5" required>
 
-                                        <div class="form-text">
-                                            Expected books: <strong id="expectedBooks"></strong>
+
                                         </div>
-                                    </div>
 
-                                    <div class="form-check">
-                                        <input type="checkbox" class="form-check-input"
-                                            id="scrape_all" name="scrape_all" value="1">
-                                        <label class="form-check-label" for="scrape_all">
-                                            Scrape all available pages
-                                        </label>
-                                    </div>
+                                        <div class="form-check">
+                                            <input type="checkbox" class="form-check-input"
+                                                id="scrape_all" name="scrape_all" value="1">
+                                            <label class="form-check-label" for="scrape_all">
+                                                Scrape all available pages
+                                            </label>
+                                        </div>
 
+                                    </div>
                                 </div>
-                            </div>
 
-                            <!-- Category-Based Scraping -->
-                            <div class="col-md-6">
-                                <div class="border rounded p-3 h-100" id="categoryMode"
-                                    role="button">
+                                <!-- Category-Based Scraping -->
+                                <div class="col-md-6">
+                                    <div class="border rounded p-3 h-100" id="categoryMode"
+                                        role="button">
 
-                                    <h5>Category-Based Scraping</h5>
-                                    <p class="text-muted">Scrape books from a selected category.</p>
+                                        <h5>Category-Based Scraping</h5>
+                                        <p class="text-muted">Scrape books from a selected category.</p>
 
-                                    <div class="mb-3">
-                                        <label for="category" class="form-label">Select category</label>
-                                        <select class="form-select" id="category"
-                                            name="category" disabled>
-                                            <option value="">Choose a category</option>
-                                              <?php foreach ($categories as $category): ?>
+                                        <div class="mb-3">
+                                            <label for="category" class="form-label">Select category</label>
+                                            <select class="form-select" id="category"
+                                                name="category" disabled>
+                                                <option value="">Choose a category</option>
+                                                <?php foreach ($categories as $category): ?>
 
                                                     <option value="<?= (int) $category['id'] ?>">
                                                         <?= htmlspecialchars($category['name']) ?>
                                                     </option>
 
                                                 <?php endforeach; ?>
-                                        </select>
+                                            </select>
+
+
+                                        </div>
+                                        
                                     </div>
-
-                                    
                                 </div>
+ <div class="form-text text-center mt-3">
+    Expected books:
+    <strong id="expectedBooks" class="text-primary fs-5"></strong>
+</div>
+
                             </div>
 
-                        </div>
+                            <!-- Shared Buttons -->
+                            <div class="d-flex gap-2 mt-4">
 
-                        <!-- Shared Buttons -->
-                        <div class="d-flex gap-2 mt-4">
+                                <button type="submit" class="btn btn-primary flex-grow-1"
+                                    id="startButton">
+                                    <i class="bi bi-play-circle"></i>
+                                    Start Scraping
+                                </button>
 
-                            <button type="submit" class="btn btn-primary flex-grow-1"
-                                id="startButton">
-                                <i class="bi bi-play-circle"></i>
-                                Start Scraping
-                            </button>
+                                <button type="button" class="btn btn-danger flex-grow-1"
+                                    id="stopButton" disabled>
+                                    <i class="bi bi-stop-circle"></i>
+                                    Stop Scraping
+                                </button>
 
-                            <button type="button" class="btn btn-danger flex-grow-1"
-                                id="stopButton" disabled>
-                                <i class="bi bi-stop-circle"></i>
-                                Stop Scraping
-                            </button>
-
-                        </div>
-
-                        <!-- Shared Progress -->
-                        <div id="progressSection" class="mt-4 d-none">
-
-                            <h6 id="progressStatus">Scraping in progress...</h6>
-
-                            <div class="progress mb-2" role="progressbar">
-                                <div id="progressBar"
-                                    class="progress-bar progress-bar-striped progress-bar-animated"
-                                    style="width: 0%">
-                                    0%
-                                </div>
                             </div>
 
-                            <p id="progressText" class="text-muted mb-0">
-                                Waiting to start...
-                            </p>
+                            <!-- Shared Progress -->
+                            <div id="progressSection" class="mt-4 d-none">
 
-                        </div>
+                                <h6 id="progressStatus">Scraping in progress...</h6>
 
-                    </form>
+                                <div class="progress mb-2" role="progressbar">
+                                    <div id="progressBar"
+                                        class="progress-bar progress-bar-striped progress-bar-animated"
+                                        style="width: 0%">
+                                        0%
+                                    </div>
+                                </div>
+
+                                <p id="progressText" class="text-muted mb-0">
+                                    Waiting to start...
+                                </p>
+
+                            </div>
+
+                        </form>
                     </div>
 
                 </div>

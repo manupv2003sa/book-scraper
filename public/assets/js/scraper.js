@@ -1,4 +1,3 @@
-    
     const pagesInput = document.getElementById('pages');
     const scrapeAllCheckbox = document.getElementById('scrape_all');
     const expectedBooks = document.getElementById('expectedBooks');
@@ -59,12 +58,17 @@
 
         pageMode.classList.toggle('border-2', isPageMode);
         categoryMode.classList.toggle('border-2', !isPageMode);
+
+
+            updateExpected();
+
     }
 
     pageMode.addEventListener('click', () => setScrapingMode('pages'));
 
     categoryMode.addEventListener('click', () => setScrapingMode('category'));
 
+    categoryInput.addEventListener('change', updateExpected);
     // Default selection
     setScrapingMode('pages');
 
@@ -337,16 +341,50 @@
 
     }
 
-    function updateExpected(){
+async function updateExpected() {
+
+    if (scrapingMode === 'pages') {
+
         const pages = parseInt(pagesInput.value) || 0;
-
-        expectedBooks.textContent = pages * 20;    
+        expectedBooks.textContent = pages * 20;
     }
+    else if (scrapingMode === 'category') {
 
+        const categoryId = categoryInput.value;
+
+        if (!categoryId) {
+            expectedBooks.textContent = 'Select a category';
+            return;
+        }
+        expectedBooks.textContent = 'Calculating...';
+
+        try {
+
+            const url = new URL(window.location.href);
+
+            url.searchParams.set('action', 'expected_books');
+            url.searchParams.set('category_id', categoryId);
+
+            const response = await fetch(url);
+            const result = await response.text();
+            const data = JSON.parse(result);
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || 'Count retrieval failed');
+            }
+
+            expectedBooks.textContent = data.expectedBooks;
+
+        } catch (error) {
+            expectedBooks.textContent = 'Error';
+        }
+    }
+}
 
     // Calculate expected books
-    pagesInput.addEventListener('input', updateExpected); 
-    updateExpected();
+    pagesInput.addEventListener('input', updateExpected);
+categoryInput.addEventListener('change', updateExpected);   
+ updateExpected();
 
 
     // Disable page input when scraping all pages
