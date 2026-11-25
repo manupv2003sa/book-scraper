@@ -13,9 +13,48 @@ use App\Scrapers\CategoryBookCounter;
 
 require_once __DIR__ . '/../bootstrap.php';
 
+// File paths
+$stopFile = dirname(__DIR__) . '/storage/stop-request.txt';
+$progressFile = dirname(__DIR__) . '/storage/scrape-progress.json';
+
+// 1. Handle progress requests immediately
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+
+    header('Content-Type: application/json');
+
+    if (file_exists($progressFile)) {
+        echo file_get_contents($progressFile);
+    } else {
+        echo json_encode([
+            'status' => 'idle',
+            'percentage' => 0
+        ]);
+    }
+
+    exit;
+}
+
+// 2. Only allow POST for scraping initialization
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+
+    echo json_encode([
+        'error' => 'Method not allowed'
+    ]);
+
+    exit;
+}
+
+// 3. Clear old stop signal for a new scraping session
+if (file_exists($stopFile)) {
+    unlink($stopFile);
+}
+
+// 4. Initialize scraping
 $logger = new Logger(__DIR__ . '/../logs/scraper.log');
 
-set_time_limit(1800);
+ignore_user_abort(true);
+set_time_limit(0);
 
 $baseUrl = 'https://books.toscrape.com/';
 
@@ -36,7 +75,8 @@ $bookParser = new BookParser();
 $categoryRepository = new CategoryRepository($pdo);
 $bookrepository = new BookRepository($pdo);
 
-$categoryBookCount = new CategoryBookCounter($httpClient, $bookParser,$urlResolver);
+
+$categoryBookCount = new CategoryBookCounter($httpClient, $bookParser, $urlResolver);
 
 $scraper = new Scraper(
     $logger,
@@ -47,60 +87,11 @@ $scraper = new Scraper(
     $bookrepository
 );
 
-$progressFile = __DIR__ . '/scrape-progress.json';
-$stopFile = dirname(__DIR__) . '/storage/stop-request.txt';
-
-// GET: Return current scraping progress
-if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-
-    header('Content-Type: application/json');
-
-    if (!file_exists($progressFile)) {
-
-        echo json_encode([
-            'status' => 'idle',
-            'totalBooksExpected' => 0,
-            'totalProcessed' => 0,
-            'successful' => 0,
-            'failed' => 0,
-            'pagesProcessed' => 0,
-            'inserted' => 0,
-            'updated' => 0,
-            'unchanged' => 0,
-            'saveFailed' => 0,
-            'errors' => [],
-            'scrapeError' => null,
-        ]);
-        exit;
-    }
-
-    $content = file_get_contents($progressFile);
-
-    if ($content === false) {
-        http_response_code(500);
-        echo json_encode([
-            'status' => 'error',
-            'message' => 'Unable to read scraping progress file'
-        ]);
-        exit;
-    }
-    echo $content;
-    exit;
-}
 
 
-// Validate HTTP method
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
-    header('Content-Type: application/json');
-    http_response_code(405);
-    echo json_encode([
-        'success' => false,
-        'message' => 'Method Not Allowed'
-    ]);
-    exit;
-}
 
+$scrapeAll = false;
 
 // Determine scraping mode
 $mode = $_POST['mode'] ?? 'pages';
@@ -112,7 +103,7 @@ if ($mode === 'pages') {
     if ($scrapeAll) {
         $pages = null;
     } else {
-        $pages = filter_input( INPUT_POST, 'pages', FILTER_VALIDATE_INT );
+        $pages = filter_input(INPUT_POST, 'pages', FILTER_VALIDATE_INT);
 
         if ($pages === false || $pages === null || $pages < 1) {
             http_response_code(400);
@@ -123,10 +114,9 @@ if ($mode === 'pages') {
             exit;
         }
     }
-
 } elseif ($mode === 'category') {
 
-    $categoryId = filter_input( INPUT_POST, 'category', FILTER_VALIDATE_INT);
+    $categoryId = filter_input(INPUT_POST, 'category', FILTER_VALIDATE_INT);
 
 
     if ($categoryId === false || $categoryId === null || $categoryId < 1) {
@@ -137,7 +127,6 @@ if ($mode === 'pages') {
         ]);
         exit;
     }
-
 } else {
     http_response_code(400);
     echo json_encode([
@@ -170,20 +159,33 @@ if ($mode === 'category') {
     $totalBooksExpected = !empty($categoryUrl)
         ? $categoryBookCount->countBooks($categoryUrl)
         : 0;
-
 } else {
 
-    $totalBooksExpected = $pages !== null
-        ? $pages * 20
-        : 0;
+    if ($scrapeAll) {
+
+        $expectedBooks = filter_var(
+            $_POST['total_books_expected'] ?? null,
+            FILTER_VALIDATE_INT
+        );
+
+        if ($expectedBooks === false || $expectedBooks === null || $expectedBooks < 1) {
+            http_response_code(400);
+
+            echo json_encode([
+                'success' => false,
+                'message' => 'Invalid expected book count'
+            ]);
+
+            exit;
+        }
+
+        $totalBooksExpected = $expectedBooks;
+    } else {
+
+        $totalBooksExpected = $pages * 20;
+    }
 }
 
-
-// Clear previous stop request
-
-if (file_exists($stopFile)) {
-    unlink($stopFile);
-}
 
 // Initialize progress immediately
 file_put_contents(
@@ -242,11 +244,11 @@ try {
         if (!$scraper->getStats()['stopped']) {
             foreach ($categories as $item) {
 
-                $id = $categoryRepository->findOrCreate( $item['name']);
+                $id = $categoryRepository->findOrCreate($item['name']);
 
-                $url = $urlResolver->resolve( $item['url'], $baseUrl);
+                $url = $urlResolver->resolve($item['url'], $baseUrl);
 
-                $categoryRepository->updateUrl( $id,$url);
+                $categoryRepository->updateUrl($id, $url);
             }
         }
 
@@ -325,7 +327,6 @@ try {
         }
     ]);
     exit;
-
 } catch (Throwable $e) {
 
     $logger->error('Scraping execution failed: ' . $e->getMessage());

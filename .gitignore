@@ -8,4 +8,8 @@
 !/logs/.gitkeep
 /scrape-progress.json
 public/scrape-progress.json      
-/uploads
+
+/public/uploads/book-covers/*
+!/public/uploads/book-covers/.gitkeep
+
+/storage/scrape-progress.json

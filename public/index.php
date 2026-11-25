@@ -9,7 +9,9 @@ use App\Parsers\BookParser;
 use App\Http\HttpClient;
 use App\Support\UrlResolver;
 use App\Logging\Logger;
+use App\Scrapers\Scraper;
 
+use App\Scrapers\TotalBookCount;
 require_once __DIR__ . '/../bootstrap.php';
 
 // Database connection
@@ -30,14 +32,54 @@ $baseUrl = 'https://books.toscrape.com/';
 $httpClient = new HttpClient($logger);
 $urlResolver = new UrlResolver($baseUrl);
 $bookParser = new BookParser();
+$categoryRepository = new CategoryRepository($pdo);
+$bookRepository = new BookRepository($pdo);
+
+
+$scraper = new Scraper(
+    $logger,
+    $httpClient,
+    $bookParser,
+    $urlResolver,
+    $categoryRepository,
+    $bookRepository
+);
+
 
 $categoryBookCount = new CategoryBookCounter($httpClient, $bookParser, $urlResolver);
+$totalBookCount = new TotalBookCount( $httpClient, $bookParser, $urlResolver );
 
 
-$categoryRepository = new CategoryRepository($pdo);
 $categories = $categoryRepository->findAll();
-// Repository
-$bookRepository = new BookRepository($pdo);
+
+$needsInitialization = empty($categories);
+
+foreach ($categories as $category) {
+    if (empty($category['url'])) {
+        $needsInitialization = true;
+        break;
+    }
+}
+
+if ($needsInitialization) {
+    // Fetch categories from the website
+    $scrapedCategories = $scraper->scrapeCategories();
+
+    // Save categories and their URLs
+    foreach ($scrapedCategories as $item) {
+
+        $id = $categoryRepository->findOrCreate($item['name']);
+
+        $url = $urlResolver->resolve($item['url'], $baseUrl);
+
+        $categoryRepository->updateUrl($id, $url);
+    }
+
+    // Fetch updated categories
+    $categories = $categoryRepository->findAll();
+}
+
+
 
 // Get existing books
 $books = $bookRepository->findAll();
@@ -75,6 +117,36 @@ if (
             'message' => $e->getMessage()
         ]);
     }
+    exit;
+}
+
+
+// Handle expected books request for Scrape All
+if (
+    isset($_GET['action']) &&
+    $_GET['action'] === 'expected_all_books'
+) {
+    header('Content-Type: application/json');
+
+    try {
+        $catalogueUrl = $baseUrl . 'catalogue/page-1.html';
+
+        $expectedBooks = $totalBookCount->calculate($catalogueUrl);
+
+        echo json_encode([
+            'success' => true,
+            'expectedBooks' => $expectedBooks
+        ]);
+
+    } catch (\Throwable $e) {
+        http_response_code(500);
+
+        echo json_encode([
+            'success' => false,
+            'message' => $e->getMessage()
+        ]);
+    }
+
     exit;
 }
 
@@ -185,13 +257,13 @@ ob_start();
 
 
                                         </div>
-                                        
+
                                     </div>
                                 </div>
- <div class="form-text text-center mt-3">
-    Expected books:
-    <strong id="expectedBooks" class="text-primary fs-5"></strong>
-</div>
+                                <div class="form-text text-center mt-3">
+                                    Expected books:
+                                    <strong id="expectedBooks" class="text-primary fs-5"></strong>
+                                </div>
 
                             </div>
 
