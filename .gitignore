@@ -6,10 +6,10 @@
 /query_check.php
 /logs/*
 !/logs/.gitkeep
-/scrape-progress.json
-public/scrape-progress.json      
+/public/scrape-progress.json
 
 /public/uploads/book-covers/*
 !/public/uploads/book-covers/.gitkeep
 
-/storage/scrape-progress.json
+/storage/*.json
+/storage/stop-request-*.txt
