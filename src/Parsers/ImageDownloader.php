@@ -1,10 +1,18 @@
 <?php
+
 namespace App\Parsers;
 
 class ImageDownloader
 {
     private string $storageDirectory;
-    private const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+
+    private const MAX_FILE_SIZE = 5 * 1024 * 1024;
+
+    private const SUPPORTED_FORMATS = [
+        IMAGETYPE_JPEG => 'jpg',
+        IMAGETYPE_PNG => 'png',
+        IMAGETYPE_WEBP => 'webp',
+    ];
 
     public function __construct(string $storageDirectory)
     {
@@ -24,38 +32,23 @@ class ImageDownloader
             return null;
         }
 
-        // 2. Generate a unique filename based on URL
-        $filename = md5($imageUrl) . '.jpg';
-
-        // 3. Create storage directory
+        // 2. Create storage directory
         if (!is_dir($this->storageDirectory)) {
             if (
                 !mkdir($this->storageDirectory, 0755, true) &&
                 !is_dir($this->storageDirectory)
             ) {
+                error_log("Failed to create image storage directory.");
                 return null;
             }
         }
 
-        // 4. Create destination path
-        $destination = rtrim(
-            $this->storageDirectory,
-            DIRECTORY_SEPARATOR
-        ) . DIRECTORY_SEPARATOR . $filename;
-
-        // 5. Skip if image already exists
-        if (is_file($destination) && filesize($destination) > 0) {
-            return 'uploads/book-covers/' . $filename;
-        }
-
-        // 6. Initialize cURL
+        // 3. Initialize cURL
         $ch = curl_init($imageUrl);
 
         if ($ch === false) {
             return null;
         }
-
-        $imageData = '';
 
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
@@ -67,41 +60,53 @@ class ImageDownloader
             CURLOPT_USERAGENT => 'BookScraper/1.0',
         ]);
 
-        // 7. Download image
+        // 4. Download image
         $response = curl_exec($ch);
 
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $contentType = curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
         $curlError = curl_error($ch);
 
-        curl_close($ch);
+        unset($ch);
 
         if ($response === false || $httpCode !== 200) {
             error_log("Image download failed: " . $curlError);
             return null;
         }
 
-        $imageData = $response;
-
-        // 8. Check file size
-        if (strlen($imageData) > self::MAX_FILE_SIZE) {
+        // 5. Check file size
+        if (strlen($response) > self::MAX_FILE_SIZE) {
             error_log("Image exceeds maximum allowed size.");
             return null;
         }
 
-        // 9. Validate image data
-        $imageInfo = getimagesizefromstring($imageData);
+        // 6. Validate image format
+        $imageInfo = getimagesizefromstring($response);
 
         if (
             $imageInfo === false ||
-            $imageInfo[2] !== IMAGETYPE_JPEG
+            !isset(self::SUPPORTED_FORMATS[$imageInfo[2]])
         ) {
-            error_log("Invalid JPEG image received.");
+            error_log("Unsupported or invalid image format.");
             return null;
         }
 
-        // 10. Save image locally
-        if (file_put_contents($destination, $imageData, LOCK_EX) === false) {
+        // 7. Generate filename using actual image format
+        $extension = self::SUPPORTED_FORMATS[$imageInfo[2]];
+        $filename = md5($imageUrl) . '.' . $extension;
+
+        // 8. Create destination path
+        $destination = rtrim(
+            $this->storageDirectory,
+            DIRECTORY_SEPARATOR
+        ) . DIRECTORY_SEPARATOR . $filename;
+
+        // 9. Skip if image already exists
+        if (is_file($destination) && filesize($destination) > 0) {
+            return 'uploads/book-covers/' . $filename;
+        }
+
+        // 10. Save image
+        if (file_put_contents($destination, $response, LOCK_EX) === false) {
             error_log("Failed to save image: " . $destination);
             return null;
         }

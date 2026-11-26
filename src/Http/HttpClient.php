@@ -139,9 +139,6 @@ class HttpClient
                 return new HttpResponse($statusCode, [], $response);
 
             } finally {
-
-                // Release the cURL handle automatically.
-                // Do not use curl_close() in PHP 8.5.
                 unset($curl);
             }
         }

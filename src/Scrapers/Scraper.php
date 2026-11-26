@@ -55,8 +55,8 @@ class Scraper
         $this->stopFile = dirname(__DIR__, 2) . '/storage/stop-request.txt';
         $this->imageDownloader = new ImageDownloader(
             __DIR__ . '/../../public/uploads/book-covers'
-        ); 
-   }
+        );
+    }
 
     private function isStopRequested(): bool
     {
@@ -90,7 +90,7 @@ class Scraper
         $this->unchanged = 0;
         $this->saveFailed = 0;
         $this->scrapeError = null;
-        $currentUrl =$startUrl ?? 'https://books.toscrape.com/';
+        $currentUrl = $startUrl ?? 'https://books.toscrape.com/';
 
         $this->logger->info('Scraping started', [
             'maxPages' => $maxPages
@@ -105,52 +105,51 @@ class Scraper
                 $this->stopped = true;
                 break;
             }
-        try {
-            $this->delayBetweenRequests();
+            try {
+                $this->delayBetweenRequests();
 
-            // 1. Fetch catalogue page
-            $response = $this->httpClient->get($currentUrl);
+                // 1. Fetch catalogue page
+                $response = $this->httpClient->get($currentUrl);
 
-            if ($this->isStopRequested()) {
-                $this->stopped = true;
+                if ($this->isStopRequested()) {
+                    $this->stopped = true;
+                    break;
+                }
+
+                // 2. Extract HTML
+                $html = $response->getBody();
+
+                // 3. Parse catalogue books
+                $books = $this->bookParser->parseListing($html);
+
+
+
+                // 4. Extract and resolve the next page URL
+                $nextPageUrl = $this->bookParser->getNextPageUrl($html);
+
+                $resolvedNextPageUrl = $nextPageUrl !== null
+                    ? $this->urlResolver->resolve($nextPageUrl, $currentUrl)
+                    : null;
+
+                $this->pagesProcessed++;
+                $this->logger->info('Catalogue page processed', [
+                    'url' => $currentUrl,
+                    'page' => $this->pagesProcessed,
+                    'booksFound' => count($books)
+                ]);
+            } catch (\Throwable $e) {
+
+
+                $this->scrapeError = $e->getMessage();
+                $this->logger->error('Failed to process catalogue page', [
+                    'url' => $currentUrl,
+                    'error' => $e->getMessage()
+                ]);
+
+                $this->publishProgress();
+
                 break;
             }
-
-            // 2. Extract HTML
-            $html = $response->getBody();
-
-            // 3. Parse catalogue books
-            $books = $this->bookParser->parseListing($html);
-
-            
-
-            // 4. Extract and resolve the next page URL
-            $nextPageUrl = $this->bookParser->getNextPageUrl($html);
-
-            $resolvedNextPageUrl = $nextPageUrl !== null
-                ? $this->urlResolver->resolve($nextPageUrl, $currentUrl)
-                : null;
-
-            $this->pagesProcessed++;
-            $this->logger->info('Catalogue page processed', [
-                'url' => $currentUrl,
-                'page' => $this->pagesProcessed,
-                'booksFound' => count($books)
-            ]);
-
-        } catch (\Throwable $e) {
-
-    
-            $this->scrapeError = $e->getMessage();
-            $this->logger->error('Failed to process catalogue page', [
-                'url' => $currentUrl,
-                'error' => $e->getMessage()
-            ]);
-
-            $this->publishProgress();
-
-            break;
-        }
 
             // 4. Process each individual book
             foreach ($books as $book) {
@@ -204,9 +203,9 @@ class Scraper
                         )
                         : null;
 
-                        $imagePath = $imageUrl !== null
-                                ? $this->imageDownloader->download($imageUrl)
-                                : null;
+                    $imagePath = $imageUrl !== null
+                        ? $this->imageDownloader->download($imageUrl)
+                        : null;
 
                     // Normalize monetary values
                     $price = $book->price !== null
@@ -255,7 +254,7 @@ class Scraper
                         productUrl: $productUrl,
                         availability: $bookDetails->availability,
                         rating: $book->rating,
-                        imageUrl: $imageUrl,
+                        imageUrl: $imagePath ?? $imageUrl,
                         productType: $bookDetails->productType,
                         priceExclTax: $priceExclTax,
                         priceInclTax: $priceInclTax,
@@ -267,30 +266,25 @@ class Scraper
 
                     // Collect complete Book object
 
-                    try {
-                        $result = $this->bookRepository->save($completeBook);
+                    $result = $this->bookRepository->save($completeBook);
 
-                        if ($result === 'inserted') {
-                            $this->inserted++;
-                        } elseif ($result === 'updated') {
-                            $this->updated++;
-                        } elseif ($result === 'unchanged') {
-                            $this->unchanged++;
-                        } else {
-                            throw new \RuntimeException(
-                                'Unexpected repository save result: ' . $result
-                            );
-                        }
-
-                        $this->successful++;
-                        $this->totalProcessed++;
-                    } catch (\Throwable $e) {
-                        $this->saveFailed++;
-                        throw $e;
+                    if ($result === 'inserted') {
+                        $this->inserted++;
+                    } elseif ($result === 'updated') {
+                        $this->updated++;
+                    } elseif ($result === 'unchanged') {
+                        $this->unchanged++;
+                    } else {
+                        throw new \RuntimeException(
+                            'Unexpected repository save result: ' . $result
+                        );
                     }
+
+                    $this->successful++;
+
                 } catch (\Throwable $e) {
+
                     $this->failed++;
-                    $this->totalProcessed++;
 
                     $this->logger->error('Failed to process book', [
                         'title' => $book->title ?? 'Unknown book',
@@ -302,11 +296,15 @@ class Scraper
                         'message' => $e->getMessage(),
                     ];
 
-                    $this->publishProgress();
+                } finally {
 
-                    continue;
+                    $this->totalProcessed++;
+
                 }
+
                 $this->publishProgress();
+
+                continue;
             }
 
             if ($this->stopped) {

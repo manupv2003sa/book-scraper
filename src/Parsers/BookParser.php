@@ -4,9 +4,7 @@ namespace App\Parsers;
 
 use App\Models\BookSummary;
 use App\Models\BookDetails;
-use Dom\Document;
 use DOMDocument;
-use DOMElement;
 use DOMXPath;
 
 
@@ -15,7 +13,7 @@ class BookParser
     public function parseListing(string $html): array
     {
 
-         if (trim($html) === '') {
+        if (trim($html) === '') {
             throw new \RuntimeException(
                 "Product HTML is empty."
             );
@@ -41,10 +39,14 @@ class BookParser
             "//article[contains(@class, 'product_pod')]"
         );
 
-        if ($books === false || $books->length === 0) {
+        if ($books === false) {
             throw new \RuntimeException(
-                "No books found in catalogue HTML."
+                "Failed to find book elements in catalogue HTML."
             );
+        }
+
+        if ($books->length === 0) {
+            return [];
         }
 
         $parsedBooks = [];

@@ -1,15 +1,22 @@
 /vendor/
 /.env
+
+# Logs
 /logs/*
 !/logs/.gitkeep
+
+# Temporary test files
 /test-parser.php
 /query_check.php
-/logs/*
-!/logs/.gitkeep
-/public/scrape-progress.json
 
+# Scraper runtime files
+/public/scrape-progress.json
+/storage/*.json
+/storage/stop-request-*.txt
+
+# Downloaded book cover images
 /public/uploads/book-covers/*
 !/public/uploads/book-covers/.gitkeep
 
-/storage/*.json
-/storage/stop-request-*.txt
+# PHPUnit cache
+.phpunit.result.cache

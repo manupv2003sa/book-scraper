@@ -60,17 +60,6 @@ $this->assertSame('Â£51.77', $books[0]->price);        $this->assertSame('In s
         $this->parser->parseListing('');
     }
 
-    public function testParseListingThrowsExceptionWhenNoBooksFound(): void
-    {
-        $html = '<html><body><h1>No books</h1></body></html>';
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage(
-            'No books found in catalogue HTML.'
-        );
-
-        $this->parser->parseListing($html);
-    }
 
     public function testParseListingHandlesMultipleBooks(): void
     {
@@ -337,4 +326,13 @@ public function testParseCategoriesThrowsExceptionForEmptyHtml(): void
     $this->parser->parseCategories('');
 }
     
+
+public function testParseListingReturnsEmptyArrayWhenNoBooksFound(): void
+{
+    $html = '<html><body><p>No books available</p></body></html>';
+
+    $result = $this->parser->parseListing($html);
+
+    $this->assertSame([], $result);
+}
 }
