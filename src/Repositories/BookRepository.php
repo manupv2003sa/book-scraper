@@ -255,7 +255,50 @@ class BookRepository
 
         $params = [];
 
-        if ($filterType === self::FILTER_SEARCH) {
+        if ($filterType === 'combined') {
+
+            if (!is_array($filterValue)) {
+                throw new InvalidArgumentException(
+                    "Combined filter must be an array."
+                );
+            }
+
+            if (
+                !isset($filterValue['search']) ||
+                !is_string($filterValue['search']) ||
+                empty($filterValue['category']) ||
+                !is_array($filterValue['category'])
+            ) {
+                throw new InvalidArgumentException(
+                    "Invalid combined filter values."
+                );
+            }
+
+            foreach ($filterValue['category'] as $id) {
+                if (!is_int($id) || $id <= 0) {
+                    throw new InvalidArgumentException("Invalid category ID.");
+                }
+            }
+
+            $search = $filterValue['search'];
+            $categoryIds = $filterValue['category'];
+
+            $placeholders = [];
+
+            foreach ($categoryIds as $index => $id) {
+                $placeholder = ':category' . $index;
+
+                $placeholders[] = $placeholder;
+                $params[$placeholder] = $id;
+            }
+
+            $placeholderList = implode(', ', $placeholders);
+
+            $query .= " WHERE books.title LIKE :search
+                AND books.category_id IN ($placeholderList)";
+
+            $params[':search'] = '%' . $search . '%';
+        } else if ($filterType === self::FILTER_SEARCH) {
             $query .= " WHERE books.title LIKE :search";
             $params[':search'] = '%' . $filterValue . '%';
         } elseif ($filterType === self::FILTER_CATEGORY) {
@@ -307,7 +350,60 @@ class BookRepository
         $query = "SELECT COUNT(*) FROM books";
         $params = [];
 
-        if ($filterType === self::FILTER_SEARCH) {
+        $query = "SELECT COUNT(*) FROM books";
+        $params = [];
+
+        if ($filterType === 'combined') {
+
+            if (!is_array($filterValue)) {
+                throw new InvalidArgumentException(
+                    "Combined filter must be an array."
+                );
+            }
+
+            $search = $filterValue['search'] ?? '';
+            $categoryIds = $filterValue['category'] ?? [];
+
+            if (
+                !is_string($search) ||
+                $search === '' ||
+                !is_array($categoryIds) ||
+                empty($categoryIds)
+            ) {
+                throw new InvalidArgumentException(
+                    "Invalid combined filter values."
+                );
+            }
+
+            $placeholders = [];
+
+            foreach ($categoryIds as $index => $id) {
+
+                if (!is_int($id) || $id <= 0) {
+                    throw new InvalidArgumentException("Invalid category ID.");
+                }
+
+                $placeholder = ':category' . $index;
+
+                $placeholders[] = $placeholder;
+                $params[$placeholder] = $id;
+            }
+
+            $placeholderList = implode(', ', $placeholders);
+
+            $query .= " WHERE title LIKE :search
+                    AND category_id IN ($placeholderList)";
+
+            $params[':search'] = '%' . $search . '%';
+        } elseif ($filterType === self::FILTER_SEARCH) {
+
+            if (!is_string($filterValue)) {
+                throw new InvalidArgumentException("Invalid search value.");
+            }
+
+            $query .= " WHERE title LIKE :search";
+            $params[':search'] = '%' . $filterValue . '%';
+        } else if ($filterType === self::FILTER_SEARCH) {
 
             $query .= " WHERE title LIKE :search";
 

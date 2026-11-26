@@ -36,10 +36,15 @@ if (isset($_GET['category']) && is_array($_GET['category'])) {
     }
 }
 
-if (!empty($categoryIds)) {
+if (!empty($search) && !empty($categoryIds)) {
+    $filterType = 'combined';
+    $filterValue = [
+        'search' => $search,
+        'category' => $categoryIds
+    ];
+}else if (!empty($categoryIds)) {
     $filterType = 'category';
     $filterValue = $categoryIds;
-    $search = '';
 } elseif ($search !== '') {
     $filterType = 'search';
     $filterValue = $search;
@@ -50,10 +55,13 @@ if (!empty($categoryIds)) {
 
 $queryParams = [];
 
-if ($filterType === 'category') {
-    $queryParams['category'] = $categoryIds;
-} elseif ($filterType === 'search') {
+
+if ($search !== '') {
     $queryParams['search'] = $search;
+}
+
+if (!empty($categoryIds)) {
+    $queryParams['category'] = $categoryIds;
 }
 
 $limit = 20;
@@ -153,6 +161,11 @@ ob_start();
             <div class="card-body">
 
                 <form method="GET" action="books.php" class="mb-3">
+
+
+                  <?php foreach ($categoryIds as $id): ?>
+        <input type="hidden" name="category[]" value="<?= (int) $id ?>">
+    <?php endforeach; ?>
                     <div class="input-group">
                         <input
                             type="text"
@@ -287,6 +300,7 @@ ob_start();
                                 <div class="modal-body">
 
                                     <form method="GET" action="books.php" id="categoryFilterForm">
+    <input type="hidden" name="search" value="<?= htmlspecialchars($search) ?>">
 
                                         <p class="text-muted">
                                             Select one or more categories.
