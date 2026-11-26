@@ -13,6 +13,7 @@
 /public/scrape-progress.json
 /storage/*.json
 /storage/stop-request-*.txt
+/storage/scraper.lock
 
 # Downloaded book cover images
 /public/uploads/book-covers/*

@@ -10,31 +10,36 @@ use DOMXPath;
 
 class BookParser
 {
-    public function parseListing(string $html): array
-    {
 
-        if (trim($html) === '') {
-            throw new \RuntimeException(
-                "Product HTML is empty."
-            );
+    private function createXpath(string $html, string $errorMessage ): DOMXPath{
+        if(trim($html)===''){
+            throw new \RuntimeException($errorMessage);
         }
 
         $dom = new DOMDocument();
 
         libxml_use_internal_errors(true);
 
-        $loaded = $dom->loadHTML($html);
-
-        libxml_clear_errors();
-
-        if (!$loaded) {
-            throw new \RuntimeException(
-                "Failed to parse product HTML."
-            );
+        try{
+            $loaded = $dom->loadHTML($html);
+        } finally{
+            libxml_clear_errors();
         }
 
-        $xpath = new DOMXPath($dom);
+        if(!$loaded){
+            throw new \RuntimeException(
+                "Failed to parse HTML."
+            );
+        }
+        return new DOMXPath($dom);
+    }
 
+
+    public function parseListing(string $html): array
+    {
+
+        $xpath = $this->createXPath( $html, "Product HTML is empty.");
+        
         $books = $xpath->query(
             "//article[contains(@class, 'product_pod')]"
         );
@@ -192,28 +197,7 @@ class BookParser
     public function parseDetails(string $html): BookDetails
     {
 
-        if (trim($html) === '') {
-            throw new \RuntimeException(
-                "Product HTML is empty."
-            );
-        }
-
-        $dom = new DOMDocument();
-
-        libxml_use_internal_errors(true);
-
-        $loaded = $dom->loadHTML($html);
-
-        libxml_clear_errors();
-
-        if (!$loaded) {
-            throw new \RuntimeException(
-                "Failed to parse product HTML."
-            );
-        }
-
-        $xpath = new DOMXPath($dom);
-
+        $xpath = $this->createXPath( $html, "Product HTML is empty.");
 
         $upc = $this->extractTableValue($xpath, 'UPC');
 
@@ -282,13 +266,7 @@ class BookParser
 
     public function getNextPageUrl(string $html): ?string
     {
-        $dom = new DOMDocument();
-
-        libxml_use_internal_errors(true);
-        $dom->loadHTML($html);
-        libxml_clear_errors();
-
-        $xpath = new DOMXPath($dom);
+        $xpath = $this->createXPath( $html, "Pagination HTML is empty.");
 
         $nextNodes = $xpath->query(
             "//li[contains(@class, 'next')]/a"
@@ -309,23 +287,7 @@ class BookParser
 
     public function categoryListing(string $html): array
     {
-        if (trim($html) === '') {
-            throw new \RuntimeException("Homepage HTML is empty.");
-        }
-
-        $dom = new DOMDocument();
-
-        libxml_use_internal_errors(true);
-
-        $loaded = $dom->loadHTML($html);
-
-        libxml_clear_errors();
-
-        if (!$loaded) {
-            throw new \RuntimeException("Failed to parse homepage HTML.");
-        }
-
-        $xpath = new DOMXPath($dom);
+        $xpath = $this->createXPath($html, "Homepage HTML is empty." );
 
         $categoryNodes = $xpath->query(
             "//div[contains(@class, 'side_categories')]//ul//li/ul/li/a"
@@ -362,23 +324,7 @@ class BookParser
 
     public function parseCategories(string $html): array
     {
-        if (trim($html) === '') {
-            throw new \RuntimeException("Category HTML is empty.");
-        }
-
-        $dom = new DOMDocument();
-
-        libxml_use_internal_errors(true);
-
-        $loaded = $dom->loadHTML($html);
-
-        libxml_clear_errors();
-
-        if (!$loaded) {
-            throw new \RuntimeException("Failed to parse category HTML.");
-        }
-
-        $xpath = new DOMXPath($dom);
+       $xpath = $this->createXPath($html, "Category HTML is empty." );
 
         $categoryNodes = $xpath->query(
             "//ul[contains(@class, 'nav-list')]//ul/li/a"

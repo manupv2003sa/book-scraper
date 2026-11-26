@@ -2,6 +2,26 @@
 
 require_once __DIR__ . '/bootstrap.php';
 
+$lockFile = __DIR__ .'/storage/scraper.lock';
+
+$lockHandle=fopen($lockFile,'c');
+
+if($lockHandle === false){
+    exit("Error :unable to open scraper lock file.\n");
+}
+
+if(!flock($lockHandle, LOCK_EX | LOCK_NB)){
+    fclose($lockHandle);
+    exit("Another CLI scraper is already running\n");
+}
+
+
+register_shutdown_function(function() use ($lockHandle){
+    flock($lockHandle,LOCK_UN);
+
+    fclose($lockHandle);
+});
+
 use App\Repositories\BookRepository;
 use App\Database\DatabaseConnection;
 use App\Logging\Logger;
