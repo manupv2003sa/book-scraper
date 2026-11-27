@@ -425,8 +425,7 @@ ob_start();
     </div>
 
     </div>
-    <script src="assets/js/scraper.js" defer></script>
-
+<script src="assets/js/scraper.js?v=2" defer></script>
 </body>
 
 </html>

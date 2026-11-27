@@ -39,14 +39,14 @@ let currentRunId = null;
 let allBooksExpected = null;
 let allBooksPromise = null;
 
-function setScrapingMode(mode) {
+function setScrapingMode(mode, refreshExpected = true) {
   if (startButton.disabled) return;
 
   scrapingMode = mode;
 
   const isPageMode = mode === "pages";
 
-  pagesInput.disabled = !isPageMode;
+  pagesInput.disabled = !isPageMode || scrapeAllCheckbox.checked;
   scrapeAllCheckbox.disabled = !isPageMode;
 
   categoryInput.disabled = isPageMode;
@@ -60,7 +60,7 @@ function setScrapingMode(mode) {
   pageMode.classList.toggle("border-2", isPageMode);
   categoryMode.classList.toggle("border-2", !isPageMode);
 
-  updateExpected();
+  if (refreshExpected) updateExpected();
 }
 
 pageMode.addEventListener("click", () => setScrapingMode("pages"));
@@ -74,26 +74,24 @@ setScrapingMode("pages");
 scrapeForm.addEventListener("submit", async function (event) {
   event.preventDefault();
   if (scrapingMode === "pages" && scrapeAllCheckbox.checked) {
-
     if (allBooksExpected === null) {
-        startButton.disabled = true;
-        startButton.textContent = "Calculating expected books...";
+      startButton.disabled = true;
+      startButton.textContent = "Calculating expected books...";
 
-        try {
-            await updateExpected();
+      try {
+        await updateExpected();
 
-            if (allBooksExpected === null) {
-                throw new Error("Unable to calculate expected books.");
-            }
-
-        } catch (error) {
-            alert(error.message);
-            startButton.disabled = false;
-            startButton.textContent = "Start Scraping";
-            return;
+        if (allBooksExpected === null) {
+          throw new Error("Unable to calculate expected books.");
         }
+      } catch (error) {
+        alert(error.message);
+        startButton.disabled = false;
+        startButton.textContent = "Start Scraping";
+        return;
+      }
     }
-}
+  }
 
   const formData = new FormData(scrapeForm);
 
@@ -101,7 +99,7 @@ scrapeForm.addEventListener("submit", async function (event) {
 
   if (scrapingMode === "pages" && scrapeAllCheckbox.checked) {
     formData.set("total_books_expected", allBooksExpected);
-}
+  }
 
   currentRunId = Date.now() + "-" + Math.random().toString(36).slice(2);
   formData.set("run_id", currentRunId);
@@ -196,6 +194,7 @@ function startPolling() {
 }
 
 // Get scraping progress
+
 async function getProgress() {
   try {
     const response = await fetch("scrape.php", {
@@ -209,85 +208,123 @@ async function getProgress() {
 
     const data = await response.json();
 
-    if (data.runId !== currentRunId) {
-      return; // old run, ignore it
-    }
+    // Handle active scraping
+    if (data.status === "running") {
+      if (currentRunId === null) {
+        currentRunId = data.runId;
+        restoreSettings(data);
+      } else if (data.runId !== currentRunId) {
+        return;
+      }
 
-    if (data.status === "error") {
-      clearInterval(pollingInterval);
+      progressSection.classList.remove("d-none");
+      scrapingReport.classList.add("d-none");
 
-      progressStatus.textContent = "Scraping failed";
+      startButton.disabled = true;
+      startButton.textContent = "Scraping...";
+
+      stopButton.disabled = false;
+      stopButton.innerHTML =
+        '<i class="bi bi-stop-circle"></i> Stop Scraping';
+
+      progressStatus.textContent = "Scraping in progress...";
+      progressBar.classList.add("progress-bar-animated");
+
+      const total = data.totalBooksExpected || 0;
+      const processed = data.totalProcessed || 0;
+
+      const percentage =
+        total > 0
+          ? Math.min(Math.round((processed / total) * 100), 100)
+          : 0;
+
+      progressBar.style.width = percentage + "%";
+      progressBar.textContent = percentage + "%";
 
       progressText.textContent =
-        data.scrapeError || "An error occurred during scraping.";
-
-      displayReport(data);
-
-      startButton.disabled = false;
-      startButton.textContent = "Start Scraping";
-
-      stopButton.disabled = true;
-      stopButton.textContent = "Stop Scraping";
-
-      progressBar.classList.remove("progress-bar-animated");
+        `${processed} books processed | Successful: ${data.successful || 0} | Failed: ${data.failed || 0}`;
 
       return;
     }
+
+    // Handle completed, stopped, or failed scraping
+    const terminalStatuses = ["completed", "stopped", "error"];
+
+    const isCurrentRun =
+      currentRunId !== null &&
+      data.runId === currentRunId &&
+      terminalStatuses.includes(data.status);
+
+
+    // Do not display an old report when dashboard is reopened
+if (currentRunId === null) {
+    clearInterval(pollingInterval);
+
+    progressSection.classList.add("d-none");
+    scrapingReport.classList.add("d-none");
+
+    startButton.disabled = false;
+    startButton.textContent = "Start Scraping";
+
+    stopButton.disabled = true;
+    stopButton.textContent = "Stop Scraping";
+
+    return;
+}
+
+if (data.runId !== currentRunId) {
+    return;
+}
+
+if (!terminalStatuses.includes(data.status)) {
+    return;
+}
+
+clearInterval(pollingInterval);
+
+    // Display the final report for the current run
+    progressSection.classList.remove("d-none");
+    scrapingReport.classList.remove("d-none");
+
+    if (data.status === "completed") {
+      progressStatus.textContent = "Scraping completed";
+      progressText.textContent = "Scraping completed successfully.";
+    } else if (data.status === "stopped") {
+      progressStatus.textContent = "Scraping stopped";
+      progressText.textContent = "Scraping stopped by user.";
+    } else if (data.status === "error") {
+      progressStatus.textContent = "Scraping failed";
+      progressText.textContent =
+        data.scrapeError || "An error occurred during scraping.";
+    }
+
+    displayReport(data);
+
+    progressBar.classList.remove("progress-bar-animated");
 
     const total = data.totalBooksExpected || 0;
     const processed = data.totalProcessed || 0;
 
     const percentage =
-      total > 0 ? Math.min(Math.round((processed / total) * 100), 100) : 0;
+      total > 0
+        ? Math.min(Math.round((processed / total) * 100), 100)
+        : 0;
 
     progressBar.style.width = percentage + "%";
     progressBar.textContent = percentage + "%";
 
-    progressText.textContent = `${processed} books processed | Successful: ${data.successful || 0} | Failed: ${data.failed || 0}`;
+    startButton.disabled = false;
+    startButton.textContent = "Start Scraping";
 
-    // Scraping stopped by user
-    if (data.status === "stopped") {
-      clearInterval(pollingInterval);
+    stopButton.disabled = true;
+    stopButton.textContent = "Stop Scraping";
 
-      progressStatus.textContent = "Scraping stopped";
 
-      progressText.textContent = "Scraping stopped by user.";
-
-      displayReport(data);
-
-      progressBar.classList.remove("progress-bar-animated");
-
-      startButton.disabled = false;
-      startButton.textContent = "Start Scraping";
-
-      stopButton.disabled = true;
-      stopButton.textContent = "Stop Scraping";
-
-      return;
-    }
-
-    // Scraping completed
-    if (data.status === "completed") {
-      clearInterval(pollingInterval);
-
-      progressStatus.textContent = "Scraping completed";
-
-      progressText.textContent = "Scraping completed successfully.";
-
-      displayReport(data);
-
-      progressBar.classList.remove("progress-bar-animated");
-
-      startButton.disabled = false;
-      startButton.textContent = "Start Scraping";
-
-      stopButton.disabled = true;
-      stopButton.textContent = "Stop Scraping";
-    }
   } catch (error) {
     console.error("Progress error:", error);
   }
 }
+
 
 // Display scraping report
 function displayReport(data) {
@@ -409,7 +446,7 @@ async function updateExpected() {
 // Calculate expected books
 pagesInput.addEventListener("input", updateExpected);
 categoryInput.addEventListener("change", updateExpected);
-updateExpected();
+getProgress(); 
 
 // Disable page input when scraping all pages
 scrapeAllCheckbox.addEventListener("change", function () {
@@ -418,3 +455,29 @@ scrapeAllCheckbox.addEventListener("change", function () {
 
   updateExpected();
 });
+
+// Restore scraping state after page refresh
+async function restoreActiveScrape() {
+  await getProgress();
+
+  // Resume polling if an active scrape was found
+  if (currentRunId !== null) {
+    startPolling();
+  }
+}
+
+restoreActiveScrape();
+
+function restoreSettings(data) {
+  if (data.mode === "pages") {
+    pagesInput.value = data.pages ?? 5;
+    scrapeAllCheckbox.checked = data.scrapeAll === true;
+  }
+
+  if (data.mode === "category" && data.categoryId != null) {
+    categoryInput.value = String(data.categoryId);
+  }
+
+  setScrapingMode(data.mode || "pages", false);
+  expectedBooks.textContent = data.totalBooksExpected ?? 0;
+}

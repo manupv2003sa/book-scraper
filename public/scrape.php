@@ -186,12 +186,18 @@ if ($mode === 'category') {
     }
 }
 
+$runSettings = [
+    'mode' => $mode,
+    'pages' => $mode === 'pages' ? $pages : null,
+    'scrapeAll' => $mode === 'pages' ? $scrapeAll : false,
+    'categoryId' => $mode === 'category' ? $categoryId : null,
+];
 
 // Initialize progress immediately
 file_put_contents(
     $progressFile,
-    json_encode([
-        'status' => 'running',
+json_encode(array_merge($runSettings, [
+    'status' => 'running',
         'runId' => $runId,
         'totalBooksExpected' => $totalBooksExpected,
         'totalProcessed' => 0,
@@ -204,7 +210,7 @@ file_put_contents(
         'saveFailed' => 0,
         'errors' => [],
         'scrapeError' => null,
-    ], JSON_PRETTY_PRINT),
+    ]), JSON_PRETTY_PRINT),
     LOCK_EX
 );
 
@@ -213,11 +219,11 @@ $scraper->setProgressCallback(
     function (array $stats) use (
         $progressFile,
         $totalBooksExpected,
-        $runId
+        $runId,
+        $runSettings,
     ) {
 
-        $progress = array_merge([
-
+$progress = array_merge($runSettings, [
             'status' => 'running',
             'runId' => $runId,
             'totalBooksExpected' => $totalBooksExpected,
@@ -280,7 +286,7 @@ try {
     $stats = $scraper->getStats();
 
     // Prepare final report
-    $report = [
+$report = array_merge($runSettings, [
         'status' => $stats['scrapeError'] !== null
             ? 'error'
             : ($stats['stopped'] ? 'stopped' : 'completed'),
@@ -301,7 +307,7 @@ try {
 
         'errors' => $stats['errors'],
         'scrapeError' => $stats['scrapeError'],
-    ];
+    ]);
 
     // Save final progress
     file_put_contents(
@@ -333,7 +339,7 @@ try {
     http_response_code(500);
 
     // Prepare error report
-    $errorReport = [
+    $errorReport =  array_merge($runSettings, [
         'status' => 'error',
 
         'runId' => $runId,
@@ -353,7 +359,7 @@ try {
         'errors' => [],
 
         'scrapeError' => $e->getMessage()
-    ];
+    ]);
 
     // Save error progress
     file_put_contents(
