@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<phpunit bootstrap="vendor/autoload.php"
-         colors="true">
+<phpunit
+    bootstrap="vendor/autoload.php"
+    colors="true"
+    cacheDirectory=".phpunit.cache"
+    failOnWarning="true"
+    failOnRisky="true"
+>
     <testsuites>
-        <testsuite name="Unit Tests">
-            <directory>tests</directory>
+        <testsuite name="Parser Tests">
+            <directory>tests/Parsers</directory>
+        </testsuite>
+        <testsuite name="Database Tests">
+            <directory>tests/Repositories</directory>
         </testsuite>
     </testsuites>
 </phpunit>

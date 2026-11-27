@@ -316,6 +316,16 @@ clearInterval(pollingInterval);
     startButton.disabled = false;
     startButton.textContent = "Start Scraping";
 
+
+
+
+
+
+
+
+
+
+    
     stopButton.disabled = true;
     stopButton.textContent = "Stop Scraping";
 

@@ -21,3 +21,7 @@
 
 # PHPUnit cache
 .phpunit.result.cache
+
+
+.env.testing
+.phpunit.cache/
