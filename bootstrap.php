@@ -7,7 +7,7 @@ use App\Database\DatabaseConnection;
 
 
 
-    $dotenv = Dotenv::createImmutable(__DIR__);
+$dotenv = Dotenv::createImmutable(__DIR__);
 $dotenv->load();
 
 

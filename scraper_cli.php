@@ -15,6 +15,15 @@ if(!flock($lockHandle, LOCK_EX | LOCK_NB)){
     exit("Another CLI scraper is already running\n");
 }
 
+$stopFile = __DIR__ . '/storage/stop-request.txt';
+
+if (file_exists($stopFile) && !unlink($stopFile)) {
+    flock($lockHandle, LOCK_UN);
+    fclose($lockHandle);
+
+    exit("Error: Unable to remove previous stop request.\n");
+}
+
 
 register_shutdown_function(function() use ($lockHandle){
     flock($lockHandle,LOCK_UN);
@@ -30,6 +39,7 @@ use App\Support\UrlResolver;
 use App\Parsers\BookParser;
 use App\Repositories\CategoryRepository;
 use App\Scrapers\Scraper;
+use App\Config\Config;
 
 
 $options = getopt('', ['pages:', 'all', 'help']);
@@ -68,7 +78,7 @@ echo "Requested pages: " . ($maxPages ?? 'ALL') . "\n";
 
 $logger = new Logger(__DIR__ . '/logs/scraper.log');
 
-$baseUrl = 'https://books.toscrape.com/';
+$baseUrl = Config::BASE_URL;
 
 $db = new DatabaseConnection(
     $_ENV['DB_HOST'],

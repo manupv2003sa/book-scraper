@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../vendor/autoload.php';
 
 use App\Database\DatabaseConnection;
 use App\Repositories\BookRepository;
@@ -10,7 +11,7 @@ use App\Http\HttpClient;
 use App\Support\UrlResolver;
 use App\Logging\Logger;
 use App\Scrapers\Scraper;
-
+use App\Config\Config;
 use App\Scrapers\TotalBookCount;
 require_once __DIR__ . '/../bootstrap.php';
 
@@ -27,7 +28,8 @@ $pdo = $database->getConnection();
 
 
 $logger = new Logger(__DIR__ . '/../logs/scraper.log');
-$baseUrl = 'https://books.toscrape.com/';
+
+$baseUrl = Config::BASE_URL;
 
 $httpClient = new HttpClient($logger);
 $urlResolver = new UrlResolver($baseUrl);

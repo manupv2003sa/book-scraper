@@ -1,6 +1,8 @@
 <?php
+
 namespace App\Http;
 
+use App\Config\Config;
 use App\Logging\LoggerInterface;
 use RuntimeException;
 
@@ -35,9 +37,11 @@ class HttpClient
                 $optionsSet = curl_setopt_array($curl, [
                     CURLOPT_RETURNTRANSFER => true,
                     CURLOPT_FOLLOWLOCATION => true,
-                    CURLOPT_TIMEOUT => 30,
-                    CURLOPT_CONNECTTIMEOUT => 10,
-                    CURLOPT_USERAGENT => 'BookScraper/1.0',
+
+                    CURLOPT_CONNECTTIMEOUT => Config::CONNECT_TIMEOUT,
+                    CURLOPT_TIMEOUT => Config::REQUEST_TIMEOUT,
+
+                    CURLOPT_USERAGENT => Config::USER_AGENT,
                     CURLOPT_DNS_CACHE_TIMEOUT => 300,
                 ]);
 
@@ -111,9 +115,9 @@ class HttpClient
 
                     throw new RuntimeException(
                         "HTTP server error after "
-                        . self::MAX_ATTEMPTS
-                        . " attempts. Status code: "
-                        . $statusCode
+                            . self::MAX_ATTEMPTS
+                            . " attempts. Status code: "
+                            . $statusCode
                     );
                 }
 
@@ -127,7 +131,7 @@ class HttpClient
 
                     throw new RuntimeException(
                         "HTTP request failed with status code: "
-                        . $statusCode
+                            . $statusCode
                     );
                 }
 
@@ -137,7 +141,6 @@ class HttpClient
                 ]);
 
                 return new HttpResponse($statusCode, [], $response);
-
             } finally {
                 unset($curl);
             }

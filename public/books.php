@@ -42,7 +42,7 @@ if (!empty($search) && !empty($categoryIds)) {
         'search' => $search,
         'category' => $categoryIds
     ];
-}else if (!empty($categoryIds)) {
+} else if (!empty($categoryIds)) {
     $filterType = 'category';
     $filterValue = $categoryIds;
 } elseif ($search !== '') {
@@ -163,9 +163,9 @@ ob_start();
                 <form method="GET" action="books.php" class="mb-3">
 
 
-                  <?php foreach ($categoryIds as $id): ?>
-        <input type="hidden" name="category[]" value="<?= (int) $id ?>">
-    <?php endforeach; ?>
+                    <?php foreach ($categoryIds as $id): ?>
+                        <input type="hidden" name="category[]" value="<?= (int) $id ?>">
+                    <?php endforeach; ?>
                     <div class="input-group">
                         <input
                             type="text"
@@ -300,7 +300,7 @@ ob_start();
                                 <div class="modal-body">
 
                                     <form method="GET" action="books.php" id="categoryFilterForm">
-    <input type="hidden" name="search" value="<?= htmlspecialchars($search) ?>">
+                                        <input type="hidden" name="search" value="<?= htmlspecialchars($search) ?>">
 
                                         <p class="text-muted">
                                             Select one or more categories.

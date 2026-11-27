@@ -11,6 +11,7 @@ use App\Repositories\BookRepository;
 use App\Parsers\ImageDownloader;
 use App\Models\Book;
 use Closure;
+use App\Config\Config;
 
 class Scraper
 {
@@ -90,7 +91,7 @@ class Scraper
         $this->unchanged = 0;
         $this->saveFailed = 0;
         $this->scrapeError = null;
-        $currentUrl = $startUrl ?? 'https://books.toscrape.com/';
+        $currentUrl = $startUrl ?? Config::BASE_URL;;
 
         $this->logger->info('Scraping started', [
             'maxPages' => $maxPages
@@ -281,10 +282,12 @@ class Scraper
                     }
 
                     $this->successful++;
-
+                    $this->totalProcessed++;
+                    
                 } catch (\Throwable $e) {
 
                     $this->failed++;
+                    $this->totalProcessed++;
 
                     $this->logger->error('Failed to process book', [
                         'title' => $book->title ?? 'Unknown book',
@@ -295,13 +298,7 @@ class Scraper
                         'title' => $book->title ?? 'Unknown book',
                         'message' => $e->getMessage(),
                     ];
-
-                } finally {
-
-                    $this->totalProcessed++;
-
-                }
-
+                } 
                 $this->publishProgress();
 
                 continue;
@@ -359,13 +356,12 @@ class Scraper
 
     private function delayBetweenRequests(): void
     {
-        usleep(500000); // 500 milliseconds
+        usleep(Config::DELAY_MS * 1000);    
     }
 
     public function scrapeCategories(): array
     {
-        $baseUrl = 'https://books.toscrape.com/';
-
+        $baseUrl = Config::BASE_URL;
         if ($this->isStopRequested()) {
             $this->stopped = true;
             return [];

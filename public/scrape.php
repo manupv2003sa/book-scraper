@@ -10,6 +10,7 @@ use App\Parsers\BookParser;
 use App\Repositories\CategoryRepository;
 use App\Scrapers\Scraper;
 use App\Scrapers\CategoryBookCounter;
+use App\Config\Config;
 
 require_once __DIR__ . '/../bootstrap.php';
 
@@ -56,8 +57,7 @@ $logger = new Logger(__DIR__ . '/../logs/scraper.log');
 ignore_user_abort(true);
 set_time_limit(0);
 
-$baseUrl = 'https://books.toscrape.com/';
-
+$baseUrl = Config::BASE_URL;
 $db = new DatabaseConnection(
     $_ENV['DB_HOST'],
     $_ENV['DB_PORT'],
