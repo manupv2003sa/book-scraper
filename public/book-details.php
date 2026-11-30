@@ -11,8 +11,20 @@ $db= new DatabaseConnection(
     $_ENV['DB_PASSWORD']
 );
 
-$pdo = $db->getConnection();
+try {
+    $pdo = $database->getConnection();
+} catch (PDOException $e) {
+    error_log($e->getMessage());
 
+    http_response_code(503);
+
+    $errorMessage = $database->getErrorMessage($e);
+
+  
+    require __DIR__ . '/errors/database.php';
+
+    exit;
+}
 
 $repository = new BookRepository($pdo);
 

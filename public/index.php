@@ -24,8 +24,21 @@ $database = new DatabaseConnection(
     $_ENV['DB_PASSWORD']
 );
 
-$pdo = $database->getConnection();
 
+try {
+    $pdo = $database->getConnection();
+} catch (PDOException $e) {
+    error_log($e->getMessage());
+
+    http_response_code(503);
+
+    $errorMessage = $database->getErrorMessage($e);
+
+  
+    require __DIR__ . '/errors/database.php';
+
+    exit;
+}
 
 $logger = new Logger(__DIR__ . '/../logs/scraper.log');
 
