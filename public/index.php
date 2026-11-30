@@ -193,7 +193,7 @@ ob_start();
 
                         <h6 class="text-muted">Total Books Stored</h6>
 
-                        <h2 class="fw-bold">
+                        <h2 class="fw-bold" id="total-books">
                             <?= $totalBooks ?>
                         </h2>
 

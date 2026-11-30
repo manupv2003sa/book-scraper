@@ -436,4 +436,12 @@ class BookRepository
 
         return (int) $stmt->fetchColumn();
     }
+
+
+    public function countAll(): int
+{
+    $stmt = $this->pdo->query("SELECT COUNT(*) FROM books");
+
+    return (int) $stmt->fetchColumn();
+}
 }

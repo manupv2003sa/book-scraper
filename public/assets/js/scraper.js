@@ -286,7 +286,9 @@ clearInterval(pollingInterval);
     progressSection.classList.remove("d-none");
     scrapingReport.classList.remove("d-none");
 
-    if (data.status === "completed") {
+    if (data.status === "completed") { 
+
+      updateBookCount();
       progressStatus.textContent = "Scraping completed";
       progressText.textContent = "Scraping completed successfully.";
     } else if (data.status === "stopped") {
@@ -490,4 +492,29 @@ function restoreSettings(data) {
 
   setScrapingMode(data.mode || "pages", false);
   expectedBooks.textContent = data.totalBooksExpected ?? 0;
+}
+
+
+async function updateBookCount() {
+    try {
+        const response = await fetch("scrape.php?action=book-count", {
+            method: "GET",
+            cache: "no-store"
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        const bookCountElement = document.getElementById("total-books");
+
+        if (bookCountElement) {
+            bookCountElement.textContent = data.count;
+        }
+
+    } catch (error) {
+        console.error("Failed to update book count:", error);
+    }
 }
